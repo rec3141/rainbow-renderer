@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rainbow body · Northing Lab</title>
+<meta name="description" content="A gallery of hyperspectral images rendered as rainbow bodies: every pixel flickers through wavelengths drawn from its own measured spectrum.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#060608;--panel:#101016;--line:#25252f;--ink:#ececf2;--dim:#a0a0ae;--acc:#ff3d9a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--acc)}
+header{padding:56px 24px 28px;max-width:1240px;margin:0 auto}
+.spec{height:5px;border-radius:3px;max-width:420px;margin:0 0 22px;background:linear-gradient(90deg,#6a00ff,#0050ff,#00c8ff,#00e070,#f0f000,#ff8a00,#ff1a00,#600)}
+h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 14px;font-weight:600}
+.lede{max-width:68ch;color:var(--dim);margin:0 0 20px;font-size:17px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;background:var(--acc);color:#14000a;font-weight:600;text-decoration:none}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--ink);margin-left:8px}
+main{max-width:1240px;margin:0 auto;padding:0 24px 64px}
+section{border-top:1px solid var(--line);padding:32px 0 8px}
+h2{font-size:26px;line-height:1.15;margin:0 0 8px;font-weight:600}
+.desc{color:var(--dim);max-width:75ch;margin:0 0 6px}
+.credit{font-size:13.5px;color:var(--dim);max-width:90ch;margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:14px}
+.card{display:block;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;text-decoration:none;color:var(--ink)}
+.card:hover,.card:focus-visible{border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.card img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:#000}
+.card div{padding:10px 12px 12px}
+.card b{display:block;font-weight:500;font-size:15px}
+.card span{font-size:13px;color:var(--dim)}
+.status{color:var(--dim)}
+footer{max-width:1240px;margin:0 auto;padding:0 24px 48px;color:var(--dim);font-size:14px}
+</style>
+</head>
+<body>
+<header>
+  <div class="spec"></div>
+  <h1>Rainbow body</h1>
+  <p class="lede">Hyperspectral cameras record a full spectrum at every pixel. Here each pixel draws one wavelength at a time from its own spectrum and glows that colour until it draws again, so a scene flickers through the light it is made of. Averaged over many draws, it settles into its ordinary colours.</p>
+  <a class="btn" href="view.html">Open the renderer</a><a class="btn ghost" href="https://github.com/rec3141/rainbow-body">Code on GitHub</a>
+</header>
+<main id="lib"><p class="status">Loading the gallery…</p></main>
+<footer>Pick a scene to open it in the renderer; large scenes are 40–50 MB. You can also drop your own .hsb.gz file onto the renderer, made with the converter in the repository. A <a href="https://northinglab.com">Northing Lab</a> project.</footer>
+<script>
+{
+const main = document.getElementById('lib');
+const el = (tag, props = {}, kids = []) => { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids); return e; };
+fetch('library/manifest.json', { cache: 'no-cache' }).then(r => r.json()).then(man => {
+  main.replaceChildren();
+  for (const c of man.collections) {
+    const grid = el('div', { className: 'grid' });
+    for (const s of c.scenes) {
+      const img = el('img', { src: 'library/' + s.thumb, alt: s.title, loading: 'lazy' });
+      const meta = `${s.width} × ${s.height}, ${s.bands} bands, ${Math.round(s.wl[0])}–${Math.round(s.wl[1])} nm · ${(s.bytes / 1e6).toFixed(0)} MB`;
+      grid.append(el('a', { className: 'card', href: 'view.html?s=' + encodeURIComponent(c.id) + '/' + encodeURIComponent(s.id) },
+        [img, el('div', {}, [el('b', { textContent: s.title }), el('span', { textContent: meta })])]));
+    }
+    const src = el('a', { href: c.source, textContent: 'source', target: '_blank', rel: 'noopener' });
+    main.append(el('section', {}, [
+      el('h2', { textContent: c.title }),
+      el('p', { className: 'desc', textContent: c.description }),
+      el('p', { className: 'credit' }, [`${c.credit} Licence: ${c.license}. `, src, '.']),
+      grid]));
+  }
+}).catch(e => { main.replaceChildren(el('p', { className: 'status', textContent: 'The gallery could not be loaded: ' + e.message })); });
+}
+</script>
+</body>
+</html>

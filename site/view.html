@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rainbow body · Northing Lab</title>
+<meta name="description" content="Each pixel of a hyperspectral image draws a wavelength from its own spectrum and shows that colour until it is drawn again.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#060608;--panel:#101016;--line:#25252f;--ink:#ececf2;--dim:#9a9aa8;--acc:#ff3d9a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Instrument Sans",system-ui,sans-serif;overflow:hidden;display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+aside{background:var(--panel);border-right:1px solid var(--line);overflow-y:auto;padding:18px 18px 28px}
+h1{font-size:22px;line-height:1.1;margin:0 0 4px;font-weight:600}
+.sub{color:var(--dim);font-size:13px;margin:0 0 16px}
+.back{margin:0 0 10px;font-size:14px}.back a,.info a{color:var(--acc)}
+.spec{height:4px;border-radius:2px;margin:0 0 18px;background:linear-gradient(90deg,#6a00ff,#0050ff,#00c8ff,#00e070,#f0f000,#ff8a00,#ff1a00,#600)}
+section{border-top:1px solid var(--line);padding:14px 0 6px}
+h2{font-size:13px;font-weight:600;color:var(--dim);margin:0 0 10px}
+label{display:block;font-size:14px;margin:0 0 12px}
+.row{display:flex;justify-content:space-between;gap:8px}
+output{color:var(--acc);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc);height:28px;margin:2px 0 0}
+select,button{font:inherit;font-size:15px;color:var(--ink);background:#1a1a22;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 12px}
+select{width:100%;margin-top:4px}
+button{cursor:pointer}
+button:hover{border-color:#44444f}
+button.go{background:var(--acc);border-color:var(--acc);color:#14000a;font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.drop{border:1.5px dashed #3a3a46;border-radius:10px;padding:14px;text-align:center;color:var(--dim);font-size:14px;cursor:pointer;margin-bottom:10px}
+.drop.on,body.drag .drop{border-color:var(--acc);color:var(--ink)}
+.bar{height:6px;background:#1c1c24;border-radius:3px;overflow:hidden;margin:8px 0 0;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.info{font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+.info b{color:var(--ink);font-weight:500}
+.err{color:#ff7a7a}
+.stats{font-size:12.5px;color:var(--dim);font-variant-numeric:tabular-nums;margin-top:6px}
+.note{font-size:13px;color:var(--dim)}
+main{position:relative;background:#000;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:6px}
+main.stack{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr)}
+main.solo{grid-template-columns:minmax(0,1fr)}main.solo #pn{display:none}
+.pane{position:relative;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;overflow:hidden}
+.tag{position:absolute;left:10px;top:8px;font-size:12.5px;color:#bbb;background:#000a;padding:2px 8px;border-radius:4px;pointer-events:none}
+main.actual{display:block;overflow:auto}main.actual .pane{display:block;overflow:visible;margin-bottom:6px}
+canvas{display:block;width:100%;height:100%;object-fit:contain}
+main.actual canvas{width:auto;height:auto;object-fit:none}
+main.pix canvas{image-rendering:pixelated}
+.hint{position:absolute;left:12px;bottom:10px;font-size:12.5px;color:#777;pointer-events:none}
+@media(max-width:800px){body{grid-template-columns:minmax(0,1fr);grid-template-rows:62vh minmax(0,1fr)}main{grid-row:1}aside{grid-row:2;border-right:0;border-top:1px solid var(--line)}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<aside>
+  <p class="back"><a href="./">← Gallery</a></p>
+  <h1>Rainbow body renderer</h1>
+  <p class="sub">Each pixel draws a wavelength from its own spectrum and holds that colour until it is drawn again.</p>
+  <div class="spec"></div>
+
+  <section>
+    <h2>Image</h2>
+    <div class="drop" id="drop" tabindex="0">Drop a .hsb, .hsb.gz or .json cube here, or click to choose</div>
+    <input type="file" id="file" accept=".hsb,.gz,.json" hidden>
+    <div class="btns"><button id="demo">Synthetic demo</button></div>
+    <div class="bar" id="bar"><i id="barfill"></i></div>
+    <div class="info" id="info"></div>
+  </section>
+
+  <section>
+    <h2>Timing</h2>
+    <label><span class="row">Refresh rate <output id="o-hz"></output></span><input type="range" id="hz" min="1" max="60" step="1" value="30"></label>
+    <p class="note" id="disp">Measuring the display's refresh rate…</p>
+    <label><span class="row">Pixels redrawn per frame <output id="o-rate"></output></span><input type="range" id="rate" min="0" max="1000" step="1" value="500"></label>
+    <label><span class="row">Average over last draws <output id="o-integ"></output></span><input type="range" id="integ" min="1" max="32" step="1" value="1"></label>
+    <label>Redraw pattern
+      <select id="pattern">
+        <option value="random">Random (independent draws)</option>
+        <option value="shuffle">Shuffled sweep (each pixel once per cycle)</option>
+        <option value="raster">Raster scan</option>
+        <option value="radial">Radial, from the centre out</option>
+        <option value="wave">Wave front</option>
+      </select></label>
+    <div class="btns"><button class="go" id="run">Pause</button><button id="fill">Redraw all</button><button id="clear">Clear</button></div>
+    <label>Engine <span class="note" id="engine">CPU</span>
+      <select id="eng"><option value="gpu">GPU (WebGPU)</option><option value="cpu">CPU</option></select></label>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section>
+    <h2>Spectrum</h2>
+    <label><span class="row">Shortest wavelength <output id="o-wmin"></output></span><input type="range" id="wmin" min="400" max="700" step="10" value="400"></label>
+    <label><span class="row">Longest wavelength <output id="o-wmax"></output></span><input type="range" id="wmax" min="400" max="700" step="10" value="700"></label>
+    <label><span class="row">Spectral contrast <output id="o-contrast"></output></span><input type="range" id="contrast" min="0.5" max="6" step="0.1" value="1"></label>
+    <label>Wavelength sampling
+      <select id="samp">
+        <option value="cont">Continuous (interpolated between bands)</option>
+        <option value="band">Band centres only</option>
+      </select></label>
+    <label>Wavelength to colour
+      <select id="map">
+        <option value="physical">Physical: averages to the normal colour</option>
+        <option value="rainbow">Even rainbow across the chosen range</option>
+        <option value="spectral">Spectral colour (CIE, physical; dark outside 380–780 nm)</option>
+      </select></label>
+  </section>
+
+  <section>
+    <h2>Light</h2>
+    <label><span class="row">Brightness from the image <output id="o-mix"></output></span><input type="range" id="mix" min="0" max="1" step="0.01" value="1"></label>
+    <label><span class="row">Exposure <output id="o-expo"></output></span><input type="range" id="expo" min="-3" max="4" step="0.1" value="0.5"></label>
+    <label><span class="row">Gamma <output id="o-gamma"></output></span><input type="range" id="gamma" min="1" max="3" step="0.05" value="2.2"></label>
+  </section>
+
+  <section>
+    <h2>View</h2>
+    <label>Layout
+      <select id="layout"><option value="auto">Both, arranged to fit</option><option value="side">Both, side by side</option><option value="stack">Both, one above the other</option><option value="solo">Rainbow body only</option></select></label>
+    <label>Size
+      <select id="view"><option value="fit">Fit to window</option><option value="actual">Actual pixels (scroll)</option></select></label>
+    <label class="row" style="justify-content:flex-start;gap:10px"><input type="checkbox" id="pix"> Hard pixel edges when enlarged</label>
+    <div class="btns"><button id="fs">Full screen</button></div>
+    <p class="note">Averaging over more draws blends each pixel's recent colours, so the flicker softens toward the pixel's mean colour; at 1 every draw shows as it is. Keys: space pauses, F goes full screen, R redraws all.</p>
+  </section>
+</aside>
+
+<main id="stage">
+  <div class="pane"><canvas id="cv" width="640" height="480"></canvas><canvas id="cvg" width="640" height="480" style="display:none"></canvas><span class="tag">Rainbow body</span></div>
+  <div class="pane" id="pn"><canvas id="cn" width="640" height="480"></canvas><span class="tag">Normal colour</span></div>
+  <div class="hint" id="hint"></div>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d', {alpha: false});
+const cn = $('cn'), ctxn = cn.getContext('2d', {alpha: false});
+const stage = $('stage');
+
+// ---------- state ----------
+let D = null;                 // {w,h,nb,wl:Float64Array,shape:Uint8Array,bright:Uint16Array,name,source}
+let wts = null, sums = null, bf = null, lut = null, img = null, px = null;
+let lo = 0, hi = 0, orders = {};
+let running = false, raf = 0, last = 0, nFrames = 0, tStat = performance.now(), work = 0;
+
+const val = id => +$(id).value;
+const rateFrac = () => { const v = val('rate'); return v === 0 ? 0.001 : Math.pow(10, -3 + 3 * v / 1000); }; // 0.1 % … 100 %, log scale
+const expo = () => Math.pow(2, val('expo'));
+
+// ---------- wavelength → colour ----------
+// A fine lookup table (LPN entries per nm) over the chosen range, so every sampled wavelength gets its own colour.
+const LPN = 4;
+let lutL0 = 400, lutN = 1;
+function hsv(h) {                                    // h in degrees, s = v = 1
+  const x = (h / 60) % 6, i = Math.floor(x), f = x - i;
+  return [[1, f, 0], [1 - f, 1, 0], [0, 1, f], [0, 1 - f, 1], [f, 0, 1], [1, 0, 1 - f]][i];
+}
+function colourOf(lam, a, z, mode, gam) {
+  if (mode === 'rainbow') return hsv(270 * (1 - (z > a ? (lam - a) / (z - a) : 0.5)));   // violet → red, evenly spaced
+  const [X, Y, Z] = cmf(lam);                         // monochromatic light, CIE 1931 → linear sRGB
+  if (X + Y + Z < 1e-3) return [0, 0, 0];
+  let c = [3.2406 * X - 1.5372 * Y - 0.4986 * Z, -0.9689 * X + 1.8758 * Y + 0.0415 * Z, 0.0557 * X - 0.2040 * Y + 1.0570 * Z];
+  const m = Math.min(...c); if (m < 0) c = c.map(v => v - m);   // out of gamut: desaturate toward white
+  const M = Math.max(...c) || 1;
+  return c.map(v => Math.pow(v / M, gam));
+}
+function buildLUT() {
+  const gam = 1 / val('gamma'), mode = $('map').value, a = D.wl[lo], z = D.wl[hi - 1];
+  lutL0 = a; lutN = Math.max(1, Math.round((z - a) * LPN) + 1);
+  lut = new Uint8Array(lutN * 3); resetHist();
+  if (mode === 'physical') { buildPhysLUT(); return; }
+  for (let i = 0; i < lutN; i++) {
+    const c = colourOf(a + i / LPN, a, z, mode, gam);
+    for (let j = 0; j < 3; j++) lut[i * 3 + j] = Math.round(255 * Math.min(1, Math.max(0, c[j])));
+  }
+}
+
+let sumsCont = false;
+const contMode = () => $('samp').value === 'cont' && hi - lo > 1;
+// sampling weights: spectral shape raised to the contrast power, summed over the chosen band range
+function buildWeights() {
+  if (isPhys()) return buildPhysWeights();
+  const c = val('contrast'), n = D.w * D.h, nb = D.nb, s = D.shape;
+  if (Math.abs(c - 1) < 1e-6) wts = s;
+  else {
+    const t = new Uint8Array(256);
+    for (let v = 0; v < 256; v++) t[v] = Math.round(255 * Math.pow(v / 255, c));
+    if (!wts || wts === s) wts = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) wts[i] = t[s[i]];
+  }
+  sums = sums && sums.length === n ? sums : new Uint32Array(n);
+  const cont = contMode();
+  for (let p = 0, o = 0; p < n; p++, o += nb) {
+    let t = 0;
+    if (cont) for (let k = lo; k < hi - 1; k++) t += wts[o + k] + wts[o + k + 1];   // trapezoid areas ×2
+    else for (let k = lo; k < hi; k++) t += wts[o + k];
+    sums[p] = t;
+  }
+  sumsCont = cont;
+}
+
+function buildBF() {
+  const n = D.w * D.h, mix = val('mix'), e = expo() / 65535, gam = 1 / val('gamma');
+  bf = bf && bf.length === n ? bf : new Float32Array(n);
+  const tab = new Float32Array(4097);                     // brightness curve, sampled
+  for (let i = 0; i <= 4096; i++) tab[i] = (1 - mix) + mix * Math.pow(Math.min(1, i / 4096), gam);
+  for (let p = 0; p < n; p++) bf[p] = tab[Math.min(4096, (D.bright[p] * e * 4096) | 0)];
+}
+
+// ---------- redraw patterns ----------
+// Every pattern walks pixels in memory order (random access into a 45 MB cube is cache-miss bound).
+// Sweeps give each pixel a phase in [0,1); a frame redraws pixels whose phase falls in a window that
+// advances by the redraw fraction, so each pixel is redrawn exactly once per cycle.
+function phase(kind) {
+  if (orders[kind]) return orders[kind];
+  const { w, h } = D, n = w * h, f = new Float32Array(n), cx = w / 2, cy = h / 2, R = Math.hypot(cx, cy) * 1.0001;
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+    f[i] = kind === 'shuffle' ? Math.random()
+         : kind === 'raster' ? i / n
+         : kind === 'radial' ? Math.hypot(x - cx, y - cy) / R
+         : (x + 0.12 * w * (1 + Math.sin(y / h * Math.PI * 3))) / (1.2401 * w);
+  }
+  return orders[kind] = f;
+}
+
+// ---------- drawing ----------
+// hot loop: all arrays arrive as arguments so V8 keeps them in registers
+function kernel(mode, rate, ph, t0, W, S, B, LU, P, n, nb, a, z, cont, WL, L0, LN, NW, RING, RP, RC, SR) {
+  const t1 = t0 + rate, wrap = t1 > 1, t1w = t1 - 1, L = rate < 1 ? Math.log(1 - rate) : 0, top = LN - 1;
+  let p = -1, cnt = 0;
+  for (;;) {
+    if (mode === 0) {                                   // independent Bernoulli(rate) per pixel, by geometric skips
+      p += rate >= 1 ? 1 : 1 + Math.floor(Math.log(1 - Math.random()) / L);
+      if (p >= n) break;
+    } else {
+      if (++p >= n) break;
+      const v = ph[p];
+      if (wrap ? (v < t0 && v >= t1w) : (v < t0 || v >= t1)) continue;
+    }
+    cnt++;
+    const q = p << 2, s = S[p];
+    if (s === 0) { P[q] = 0; P[q + 1] = 0; P[q + 2] = 0; continue; }
+    let r = Math.random() * s, k = a, o = p * nb + a, lam;
+    if (cont) {
+      // spectrum interpolated linearly between band centres: pick an interval by its area,
+      // then a point inside it from the linear density, reusing the leftover random number
+      let wa = 0, wb = 0;
+      for (;;) { wa = W[o]; wb = W[o + 1]; r -= wa + wb; if (r < 0 || k >= z - 1) break; k++; o++; }
+      const tot = wa + wb;
+      let u = tot > 0 ? (r + tot) / tot : 0.5; if (u < 0) u = 0; else if (u > 1) u = 1;
+      const t = wa === wb ? u : (Math.sqrt(wa * wa + u * (wb * wb - wa * wa)) - wa) / (wb - wa);
+      lam = WL[k] + t * (WL[k + 1] - WL[k]);
+    } else {
+      while (k < z) { r -= W[o]; if (r < 0) break; k++; o++; }
+      lam = WL[k];
+    }
+    let i = ((lam - L0) * 4 + 0.5) | 0; if (i < 0) i = 0; else if (i > top) i = top;
+    const f = B[p], c = i * 3;
+    if (NW > 1) {
+      // running sum over this pixel's last NW draws (ring buffer of colour-table indices)
+      const pos = RP[p], m = RC[p], slot = p * NW + pos, s3 = p * 3;
+      if (m === NW) { const old = RING[slot] * 3; SR[s3] -= LU[old]; SR[s3 + 1] -= LU[old + 1]; SR[s3 + 2] -= LU[old + 2]; }
+      else RC[p] = m + 1;
+      RING[slot] = i; RP[p] = pos + 1 === NW ? 0 : pos + 1;
+      SR[s3] += LU[c]; SR[s3 + 1] += LU[c + 1]; SR[s3 + 2] += LU[c + 2];
+      const g = f / RC[p];
+      P[q] = SR[s3] * g; P[q + 1] = SR[s3 + 1] * g; P[q + 2] = SR[s3 + 2] * g;
+    } else {
+      P[q] = LU[c] * f; P[q + 1] = LU[c + 1] * f; P[q + 2] = LU[c + 2] * f;
+    }
+  }
+  return cnt;
+}
+
+// ---------- physical mode ----------
+// Draw probability ∝ spectrum × g(λ), g = x̄+ȳ+z̄. Each draw shows A·c(λ)/g(λ), where c is the white-balanced
+// linear sRGB of unit light at λ and A = (pixel's spectrum·g summed) × its brightness scale. The expected value of
+// a draw is then exactly the pixel's linear normal colour; averaging happens in linear light, encoding after.
+const isPhys = () => $('map').value === 'physical';
+let physG = null, physS = null, physA = null, physCH = null;
+const ENC = new Uint8Array(4097);
+for (let i = 0; i <= 4096; i++) { const v = i / 4096; ENC[i] = Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)); }
+const gsum = l => { const c = cmf(l); return Math.max(0, c[0] + c[1] + c[2]); };
+function linRGB(l) {
+  const [X, Y, Z] = cmf(l);
+  return [3.2406 * X - 1.5372 * Y - 0.4986 * Z, -0.9689 * X + 1.8758 * Y + 0.0415 * Z, 0.0557 * X - 0.2040 * Y + 1.0570 * Z];
+}
+function buildPhysWeights() {
+  const n = D.w * D.h, nb = D.nb, s = D.shape, cont = contMode();
+  physG = new Float32Array(nb); for (let k = 0; k < nb; k++) physG[k] = gsum(D.wl[k]);
+  if (!physS || physS.length !== n) { physS = new Float32Array(n); physA = new Float32Array(n); }
+  const scale = Math.pow(2, val('expo') - 0.5) / normTop, G = physG;
+  for (let p = 0, o = 0; p < n; p++, o += nb) {
+    let all = 0, t = 0;
+    for (let k = 0; k < nb; k++) all += s[o + k];
+    if (cont) for (let k = lo; k < hi - 1; k++) t += s[o + k] * G[k] + s[o + k + 1] * G[k + 1];   // ×2 trapezoids
+    else for (let k = lo; k < hi; k++) t += s[o + k] * G[k];
+    physS[p] = t;
+    physA[p] = all > 0 ? D.bright[p] / all * (cont ? t / 2 : t) * scale : 0;
+  }
+  sumsCont = cont;
+}
+function buildPhysLUT() {
+  physCH = new Float32Array(lutN * 3);
+  for (let i = 0; i < lutN; i++) {
+    const l = lutL0 + i / LPN, g = gsum(l), c = linRGB(l);
+    if (g > 1e-6) for (let j = 0; j < 3; j++) physCH[i * 3 + j] = c[j] * normWB[j] / g;
+  }
+}
+function kernelPhys(mode, rate, ph, t0, W, G, S, A, CH, E, P, n, nb, a, z, cont, WL, L0, LN, NW, RING, RP, RC, SF) {
+  const t1 = t0 + rate, wrap = t1 > 1, t1w = t1 - 1, L = rate < 1 ? Math.log(1 - rate) : 0, top = LN - 1;
+  let p = -1, cnt = 0;
+  for (;;) {
+    if (mode === 0) { p += rate >= 1 ? 1 : 1 + Math.floor(Math.log(1 - Math.random()) / L); if (p >= n) break; }
+    else { if (++p >= n) break; const v = ph[p]; if (wrap ? (v < t0 && v >= t1w) : (v < t0 || v >= t1)) continue; }
+    cnt++;
+    const q = p << 2, s = S[p];
+    if (!(s > 0)) { P[q] = 0; P[q + 1] = 0; P[q + 2] = 0; continue; }
+    let r = Math.random() * s, k = a, o = p * nb + a, lam;
+    if (cont) {
+      let wa = 0, wb = 0;
+      for (;;) { wa = W[o] * G[k]; wb = W[o + 1] * G[k + 1]; r -= wa + wb; if (r < 0 || k >= z - 1) break; k++; o++; }
+      const tot = wa + wb;
+      let u = tot > 0 ? (r + tot) / tot : 0.5; if (u < 0) u = 0; else if (u > 1) u = 1;
+      const t = wa === wb ? u : (Math.sqrt(wa * wa + u * (wb * wb - wa * wa)) - wa) / (wb - wa);
+      lam = WL[k] + t * (WL[k + 1] - WL[k]);
+    } else {
+      while (k < z) { r -= W[o] * G[k]; if (r < 0) break; k++; o++; }
+      lam = WL[k];
+    }
+    let i = ((lam - L0) * 4 + 0.5) | 0; if (i < 0) i = 0; else if (i > top) i = top;
+    const amp = A[p], c = i * 3;
+    let vr = amp * CH[c], vg = amp * CH[c + 1], vb = amp * CH[c + 2];
+    if (NW > 1) {
+      const pos = RP[p], m = RC[p], slot = p * NW + pos, s3 = p * 3;
+      if (m === NW) { const od = RING[slot] * 3; SF[s3] -= amp * CH[od]; SF[s3 + 1] -= amp * CH[od + 1]; SF[s3 + 2] -= amp * CH[od + 2]; }
+      else RC[p] = m + 1;
+      RING[slot] = i; RP[p] = pos + 1 === NW ? 0 : pos + 1;
+      SF[s3] += vr; SF[s3 + 1] += vg; SF[s3 + 2] += vb;
+      const inv = 1 / RC[p]; vr = SF[s3] * inv; vg = SF[s3 + 1] * inv; vb = SF[s3 + 2] * inv;
+    }
+    let x = (vr * 4096 + 0.5) | 0; P[q] = E[x < 0 ? 0 : x > 4096 ? 4096 : x];
+    x = (vg * 4096 + 0.5) | 0; P[q + 1] = E[x < 0 ? 0 : x > 4096 ? 4096 : x];
+    x = (vb * 4096 + 0.5) | 0; P[q + 2] = E[x < 0 ? 0 : x > 4096 ? 4096 : x];
+  }
+  return cnt;
+}
+
+let tPhase = 0, drawn = 0;
+// per-pixel history for averaging over the last N draws; emptied whenever colours or N change
+const hist = { N: 1, ring: null, pos: null, cnt: null, sum: null, fsum: null };
+function resetHist() {
+  const N = Math.round(val('integ')), n = D ? D.w * D.h : 0;
+  hist.N = N;
+  if (N <= 1 || !n) { hist.ring = hist.pos = hist.cnt = hist.sum = hist.fsum = null; return; }
+  if (!hist.ring || hist.ring.length !== n * N) hist.ring = new Uint16Array(n * N);
+  if (!hist.pos || hist.pos.length !== n) { hist.pos = new Uint8Array(n); hist.cnt = new Uint8Array(n); hist.sum = new Uint16Array(n * 3); }
+  else { hist.pos.fill(0); hist.cnt.fill(0); hist.sum.fill(0); }
+  if (isPhys()) { if (!hist.fsum || hist.fsum.length !== n * 3) hist.fsum = new Float64Array(n * 3); else hist.fsum.fill(0); }
+  else hist.fsum = null;
+}
+function drawFrame(rate) {
+  if (isPhys() && (!physCH || physCH.length !== lutN * 3 || !physS)) { buildWeights(); buildLUT(); }   // guard against a frame before a rebuild
+  const pat = $('pattern').value, all = rate >= 1, mode = all || pat === 'random' ? 0 : 1;
+  const ph = mode ? phase(pat) : null;
+  const cnt = isPhys()
+    ? kernelPhys(mode, Math.min(1, rate), ph, tPhase, D.shape, physG, physS, physA, physCH, ENC, px, D.w * D.h, D.nb, lo, hi - 1,
+                 sumsCont, D.wl, lutL0, lutN, hist.N, hist.ring, hist.pos, hist.cnt, hist.fsum)
+    : kernel(mode, Math.min(1, rate), ph, tPhase, wts, sums, bf, lut, px, D.w * D.h, D.nb, lo, hi - 1,
+             sumsCont, D.wl, lutL0, lutN, hist.N, hist.ring, hist.pos, hist.cnt, hist.sum);
+  if (mode) tPhase = (tPhase + rate) % 1;
+  ctx.putImageData(img, 0, 0);
+  return cnt;
+}
+function drawN() { drawFrame(1); }
+
+function step() {
+  const t0 = performance.now();
+  const c = drawFrame(rateFrac());
+  work += performance.now() - t0;
+  if (c > 0 || !GPU.on) { drawn += c; nFrames++; }
+}
+
+function loop(t) {
+  raf = requestAnimationFrame(loop);
+  const iv = 1000 / val('hz');
+  if (t - last >= iv - 2) { last = t; step(); }
+  if (t - tStat > 1000) {
+    $('stats').textContent = `${(nFrames * 1000 / (t - tStat)).toFixed(1)} frames/s measured · ${GPU.on ? GPU.ms.toFixed(1) + ' ms GPU' : (nFrames ? (work / nFrames).toFixed(1) : 0) + ' ms'} per frame · ${nFrames ? Math.round(drawn / nFrames).toLocaleString() : 0} pixels per frame`;
+    nFrames = 0; work = 0; drawn = 0; tStat = t;
+  }
+}
+function start() { if (running || !D) return; running = true; $('run').textContent = 'Pause'; last = 0; tStat = performance.now(); raf = requestAnimationFrame(loop); }
+function stop() { running = false; cancelAnimationFrame(raf); $('run').textContent = 'Run'; }
+
+// ---------- normal colour image ----------
+let normWB = [1, 1, 1], normTop = 1;
+// CIE 1931 2-degree colour matching functions, multi-lobe Gaussian fit (Wyman, Sloan & Shirley 2013)
+function cmf(l) {
+  const g = (x, mu, a, b) => { const t = (x - mu) * (x < mu ? a : b); return Math.exp(-0.5 * t * t); };
+  return [1.056 * g(l, 599.8, 0.0264, 0.0323) + 0.362 * g(l, 442.0, 0.0624, 0.0374) - 0.065 * g(l, 501.1, 0.0490, 0.0382),
+          0.821 * g(l, 568.8, 0.0213, 0.0247) + 0.286 * g(l, 530.9, 0.0613, 0.0322),
+          1.217 * g(l, 437.0, 0.0845, 0.0278) + 0.681 * g(l, 459.0, 0.0385, 0.0725)];
+}
+// spectrum -> XYZ -> linear sRGB, grey-world white balance, 99th-percentile exposure, sRGB encoding
+function buildNormal() {
+  const n = D.w * D.h, nb = D.nb, M = [3.2406, -1.5372, -0.4986, -0.9689, 1.8758, 0.0415, 0.0557, -0.2040, 1.0570];
+  const T = new Float32Array(nb * 3);                       // band -> linear RGB
+  for (let k = 0; k < nb; k++) {
+    const [X, Y, Z] = cmf(D.wl[k]);
+    for (let j = 0; j < 3; j++) T[k * 3 + j] = M[j * 3] * X + M[j * 3 + 1] * Y + M[j * 3 + 2] * Z;
+  }
+  const lin = new Float32Array(n * 3), mean = [0, 0, 0];
+  for (let p = 0, o = 0; p < n; p++, o += nb) {
+    let s = 0, r = 0, g = 0, b = 0;
+    for (let k = 0; k < nb; k++) { const v = D.shape[o + k]; s += v; r += v * T[k * 3]; g += v * T[k * 3 + 1]; b += v * T[k * 3 + 2]; }
+    const f = s > 0 ? D.bright[p] / s : 0;
+    lin[p * 3] = r * f; lin[p * 3 + 1] = g * f; lin[p * 3 + 2] = b * f;
+    mean[0] += r * f; mean[1] += g * f; mean[2] += b * f;
+  }
+  const wb = mean.map(m => m > 0 ? mean[1] / m : 1);
+  const smp = new Float32Array(Math.min(n, 20000));
+  for (let i = 0; i < smp.length; i++) { const p = (Math.random() * n) | 0; smp[i] = Math.max(lin[p * 3] * wb[0], lin[p * 3 + 1] * wb[1], lin[p * 3 + 2] * wb[2]); }
+  smp.sort(); const top = smp[Math.floor(smp.length * 0.99)] || 1;
+  normWB = wb; normTop = top;
+  const enc = new Uint8Array(4097);
+  for (let i = 0; i <= 4096; i++) { const v = i / 4096; enc[i] = Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)); }
+  cn.width = D.w; cn.height = D.h;
+  const im = ctxn.createImageData(D.w, D.h), q = im.data;
+  for (let p = 0; p < n; p++) for (let j = 0; j < 4; j++)
+    q[p * 4 + j] = j === 3 ? 255 : enc[Math.max(0, Math.min(4096, (lin[p * 3 + j] * wb[j] / top * 4096) | 0))];
+  ctxn.putImageData(im, 0, 0);
+}
+
+// layout: in auto, pick side-by-side or stacked, whichever shows each image larger
+function arrange() {
+  const m = $('layout').value; stage.classList.remove('stack', 'solo');
+  let mode = m;
+  if (m === 'auto' && D) {
+    const W = stage.clientWidth, H = stage.clientHeight, a = D.w / D.h;
+    const side = Math.min(W / 2 / a, H), stack = Math.min(W / a, H / 2);
+    mode = stack > side ? 'stack' : 'side';
+  }
+  if (mode === 'stack' || mode === 'solo') stage.classList.add(mode);
+}
+
+// ---------- dataset setup ----------
+function useData(d) {
+  stop();
+  if (pendingLink) { d.link = pendingLink; pendingLink = null; }
+  D = d; orders = {}; tPhase = 0;
+  cv.width = D.w; cv.height = D.h;
+  img = ctx.createImageData(D.w, D.h); px = img.data;
+  for (let i = 3; i < px.length; i += 4) px[i] = 255;
+  const step = D.nb > 1 ? (D.wl[D.nb - 1] - D.wl[0]) / (D.nb - 1) : 1;
+  for (const id of ['wmin', 'wmax']) {
+    const el = $(id); el.min = D.wl[0]; el.max = D.wl[D.nb - 1]; el.step = +step.toFixed(3);
+  }
+  $('wmin').value = D.wl[0]; $('wmax').value = D.wl[D.nb - 1];
+  buildNormal();
+  setRange(); buildWeights(); buildLUT(); buildBF(); outputs();
+  arrange();
+  const info = $('info'); info.replaceChildren();
+  const line = (k, v) => { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = k + ' '; d.append(b, v); info.append(d); };
+  line('Image', D.name || 'untitled');
+  line('Size', `${D.w} × ${D.h} pixels, ${D.nb} bands`);
+  line('Wavelengths', `${D.wl[0].toFixed(0)}–${D.wl[D.nb - 1].toFixed(0)} nm`);
+  if (D.source) line('Source', D.source);
+  if (D.license) line('Licence', D.license);
+  if (D.link) { const d = document.createElement('div'), a = document.createElement('a'); a.href = D.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Original data'; d.append(a); info.append(d); }
+  $('hint').textContent = `${D.w} × ${D.h}`;
+  drawN(D.w * D.h);
+  start();
+}
+
+function setRange() {
+  let a = val('wmin'), b = val('wmax');
+  if (a > b) [a, b] = [b, a];
+  lo = 0; while (lo < D.nb - 1 && D.wl[lo] < a - 1e-6) lo++;
+  hi = D.nb; while (hi > lo + 1 && D.wl[hi - 1] > b + 1e-6) hi--;
+}
+
+function parseHSB(buf) {
+  const dv = new DataView(buf), hl = dv.getUint32(4, true);
+  const H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, hl)));
+  const off = (8 + hl + 3) & ~3, n = H.width * H.height;
+  if (off + 2 * n + n * H.bands > buf.byteLength) throw new Error('file is shorter than its header says');
+  return { w: H.width, h: H.height, nb: H.bands, wl: Float64Array.from(H.wavelengths),
+           bright: new Uint16Array(buf, off, n), shape: new Uint8Array(buf, off + 2 * n, n * H.bands),
+           name: H.name, source: H.source, license: H.license };
+}
+
+function parseJSON(text) {
+  const J = JSON.parse(text), w = J.width, h = J.height, wl = J.wavelengths, nb = wl.length;
+  if (!w || !h || !nb || !J.data) throw new Error('JSON needs width, height, wavelengths and data[y][x][band]');
+  const ord = [...wl.keys()].sort((a, b) => wl[a] - wl[b]);
+  const n = w * h, shape = new Uint8Array(n * nb), tot = new Float64Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const s = J.data[y][x], p = y * w + x; let m = 0, t = 0;
+    for (const k of ord) { const v = Math.max(0, +s[k] || 0); if (v > m) m = v; t += v; }
+    tot[p] = t;
+    if (m > 0) ord.forEach((k, j) => shape[p * nb + j] = Math.round(255 * Math.max(0, +s[k] || 0) / m));
+  }
+  const srt = Float64Array.from(tot).sort(), top = srt[Math.floor(n * 0.995)] || 1;
+  const bright = new Uint16Array(n);
+  for (let p = 0; p < n; p++) bright[p] = Math.min(65535, Math.round(tot[p] / top * 65535));
+  return { w, h, nb, wl: Float64Array.from(ord.map(k => wl[k])), shape, bright, name: J.name, source: J.source };
+}
+
+function progress(f) { $('bar').style.display = f < 1 ? 'block' : 'none'; $('barfill').style.width = (100 * f).toFixed(1) + '%'; }
+
+async function loadFile(file) {
+  const info = $('info');
+  info.textContent = `Reading ${file.name}…`;
+  try {
+    const sig = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    let buf;
+    if (sig[0] === 0x1f && sig[1] === 0x8b) {
+      const isize = new DataView(await file.slice(file.size - 4).arrayBuffer()).getUint32(0, true);
+      let out = new Uint8Array(Math.max(isize, 1024)), off = 0;
+      const rd = file.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+      for (;;) {
+        const { done, value } = await rd.read();
+        if (done) break;
+        if (off + value.length > out.length) { const g = new Uint8Array((off + value.length) * 2); g.set(out.subarray(0, off)); out = g; }
+        out.set(value, off); off += value.length;
+        progress(Math.min(0.99, off / isize));
+      }
+      buf = out.buffer.byteLength === off ? out.buffer : out.slice(0, off).buffer;
+    } else {
+      progress(0.3);
+      buf = await file.arrayBuffer();
+    }
+    progress(1);
+    const u = new Uint8Array(buf, 0, 4);
+    const d = (u[0] === 72 && u[1] === 83 && u[2] === 66 && u[3] === 49) ? parseHSB(buf) : parseJSON(new TextDecoder().decode(buf));
+    if (!d.name) d.name = file.name;
+    useData(d);
+  } catch (e) {
+    progress(1);
+    info.textContent = '';
+    const s = document.createElement('div'); s.className = 'err';
+    s.textContent = `Could not read ${file.name}: ${e.message}`;
+    info.append(s);
+  }
+}
+
+// synthetic demo: glowing figure on a dim ground, 31 bands
+function demo() {
+  const w = 720, h = 540, wl = Array.from({ length: 31 }, (_, i) => 400 + 10 * i), nb = 31, n = w * h;
+  const shape = new Uint8Array(n * nb), bright = new Uint16Array(n), spec = new Float32Array(nb);
+  const blobs = [[0.5, 0.36, 0.11, 560], [0.5, 0.62, 0.17, 470], [0.36, 0.6, 0.07, 620], [0.64, 0.6, 0.07, 520], [0.5, 0.18, 0.05, 680]];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = y * w + x; let m = 0, t = 0;
+    for (let k = 0; k < nb; k++) spec[k] = 0.06;
+    for (const [bx, by, br, pk] of blobs) {
+      const d2 = ((x / w - bx) ** 2) * 1.8 + (y / h - by) ** 2, a = Math.exp(-d2 / (br * br));
+      for (let k = 0; k < nb; k++) spec[k] += a * (Math.exp(-(((wl[k] - pk) / 35) ** 2)) + 0.35 * Math.exp(-(((wl[k] - pk + 120) / 60) ** 2)));
+    }
+    for (let k = 0; k < nb; k++) { if (spec[k] > m) m = spec[k]; t += spec[k]; }
+    for (let k = 0; k < nb; k++) shape[p * nb + k] = Math.round(255 * spec[k] / m);
+    bright[p] = Math.min(65535, Math.round(t / 14 * 65535));
+  }
+  useData({ w, h, nb, wl: Float64Array.from(wl), shape, bright, name: 'Synthetic demo', source: 'Generated in the page' });
+}
+
+// ---------- controls ----------
+const fmt = {
+  hz: v => `${v} Hz`, rate: () => { const f = rateFrac() * 100; return (f < 1 ? f.toFixed(2) : f < 10 ? f.toFixed(1) : f.toFixed(0)) + ' %'; },
+  wmin: v => `${(+v).toFixed(0)} nm`, wmax: v => `${(+v).toFixed(0)} nm`, contrast: v => `× ${(+v).toFixed(1)}`,
+  integ: v => +v === 1 ? 'off (1)' : `${v} draws`,
+  mix: v => `${Math.round(v * 100)} %`, expo: v => `${(+v >= 0 ? '+' : '')}${(+v).toFixed(1)} stops`, gamma: v => (+v).toFixed(2)
+};
+function outputs() { for (const k in fmt) $('o-' + k).textContent = fmt[k]($(k).value); }
+
+// coalesce rebuilds: every function asked for before the next frame runs once, in a fixed order
+let pend = 0; const todo = new Set();
+function later(fn) {
+  todo.add(fn); cancelAnimationFrame(pend);
+  pend = requestAnimationFrame(() => {
+    const f = [...todo]; todo.clear();
+    const rank = g => [setRangeAll, buildWeights, buildLUT, buildBF].indexOf(g);
+    f.sort((x, y) => rank(x) - rank(y)).forEach(g => g());
+    if (!running) drawN();
+  });
+}
+function setRangeAll() { setRange(); buildWeights(); buildLUT(); }
+
+for (const k of ['hz', 'rate']) $(k).addEventListener('input', outputs);
+for (const k of ['wmin', 'wmax']) $(k).addEventListener('input', () => { outputs(); if (D) later(setRangeAll); });
+$('contrast').addEventListener('input', () => { outputs(); if (D) later(buildWeights); });
+$('gamma').addEventListener('input', () => { outputs(); if (D) { later(buildLUT); later(buildBF); } });
+$('mix').addEventListener('input', () => { outputs(); if (D) later(buildBF); });
+$('expo').addEventListener('input', () => { outputs(); if (D) { later(buildBF); if (isPhys()) later(buildWeights); } });
+$('map').addEventListener('change', () => { syncPhysUI(); if (D) { buildWeights(); buildLUT(); if (!running) drawN(); } });
+// physical mode sets brightness, gamma and spectral weighting itself, so those controls are idle there
+function syncPhysUI() { const on = isPhys(); for (const id of ['mix', 'gamma', 'contrast']) { $(id).disabled = on; $(id).closest('label').style.opacity = on ? 0.45 : 1; } }
+syncPhysUI();
+$('samp').addEventListener('change', () => { if (D) { buildWeights(); if (isPhys()) resetHist(); if (!running) drawN(); } });
+$('integ').addEventListener('input', () => { outputs(); if (D) { resetHist(); if (!running) drawN(); } });
+$('pattern').addEventListener('change', () => { tPhase = 0; });
+$('run').addEventListener('click', () => running ? stop() : start());
+$('fill').addEventListener('click', () => D && drawN(D.w * D.h));
+$('clear').addEventListener('click', () => { if (!D) return; resetHist(); for (let i = 0; i < px.length; i += 4) px[i] = px[i + 1] = px[i + 2] = 0; ctx.putImageData(img, 0, 0); });
+$('demo').addEventListener('click', demo);
+$('layout').addEventListener('change', arrange);
+new ResizeObserver(arrange).observe(stage);
+$('view').addEventListener('change', () => stage.classList.toggle('actual', $('view').value === 'actual'));
+$('pix').addEventListener('change', () => stage.classList.toggle('pix', $('pix').checked));
+const goFull = () => { try { const r = stage.requestFullscreen?.(); r && r.catch(() => {}); } catch (e) {} };
+$('fs').addEventListener('click', goFull);
+stage.addEventListener('dblclick', goFull);
+
+const fileIn = $('file'), drop = $('drop');
+drop.addEventListener('click', () => fileIn.click());
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileIn.click(); } });
+fileIn.addEventListener('change', () => { if (fileIn.files[0]) loadFile(fileIn.files[0]); fileIn.value = ''; });
+let dragDepth = 0;
+addEventListener('dragenter', e => { e.preventDefault(); dragDepth++; document.body.classList.add('drag'); });
+addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('drag'); } });
+addEventListener('dragover', e => e.preventDefault());
+addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; document.body.classList.remove('drag'); const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+
+addEventListener('keydown', e => {
+  if (e.target.closest('select,input,button,.drop') && e.key === ' ') return;
+  if (e.key === ' ') { e.preventDefault(); running ? stop() : start(); }
+  else if (e.key === 'f' || e.key === 'F') goFull();
+  else if ((e.key === 'r' || e.key === 'R') && D) drawN(D.w * D.h);
+});
+
+// ======================= GPU engine (WebGPU) =======================
+// One compute pass per frame does, for every pixel in parallel, what kernel()/kernelPhys() do on the CPU:
+// decide whether the pixel is redrawn, sample a wavelength from its spectrum, update its last-N history,
+// and write its colour into a persistent texture. The CPU still builds the per-setting tables
+// (weights, sums, colour table, brightness), which the GPU reads; they change only when a control moves.
+const GPU = { on: false, dev: null, dirty: new Set(['all']), ms: 0, frame: 0 };
+const WGSL = /* wgsl */`
+struct U { n:u32, nb:u32, w:u32, a:u32, z:u32, cont:u32, phys:u32, LN:u32,
+           NW:u32, H:u32, pat:u32, seed:u32, rate:f32, t0:f32, t1:f32, L0:f32 };
+@group(0) @binding(0) var<uniform> u : U;
+@group(0) @binding(1) var<uniform> band : array<vec4f, 256>;      // x: wavelength, y: g(λ) for physical
+@group(0) @binding(2) var<storage, read> W : array<u32>;          // weights, 4 bytes per word
+@group(0) @binding(3) var<storage, read> S : array<f32>;          // per-pixel weight total
+@group(0) @binding(4) var<storage, read> A : array<f32>;          // per-pixel brightness / amplitude
+@group(0) @binding(5) var<storage, read> CT : array<f32>;         // colour table, 3 per entry
+@group(0) @binding(6) var<storage, read> PH : array<f32>;         // sweep phase per pixel
+@group(0) @binding(7) var<storage, read_write> RING : array<u32>; // last-N colour-table indices, 2 per word
+@group(0) @binding(8) var<storage, read_write> ST : array<u32>;   // ring position | count << 8
+@group(0) @binding(9) var outTex : texture_storage_2d<rgba8unorm, write>;
+
+fn pcg(x : u32) -> u32 { let v = x * 747796405u + 2891336453u; let w = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u; return (w >> 22u) ^ w; }
+fn rnd(s : ptr<function, u32>) -> f32 { *s = pcg(*s); return f32(*s >> 8u) * (1.0 / 16777216.0); }
+fn wt(o : u32, k : u32) -> f32 {
+  let i = o + k; let v = f32((W[i >> 2u] >> ((i & 3u) * 8u)) & 255u);
+  return select(v, v * band[k].y, u.phys == 1u);
+}
+fn srgb(c : vec3f) -> vec3f { return select(1.055 * pow(c, vec3f(1.0 / 2.4)) - 0.055, 12.92 * c, c <= vec3f(0.0031308)); }
+fn ct(i : u32) -> vec3f { return vec3f(CT[i * 3u], CT[i * 3u + 1u], CT[i * 3u + 2u]); }
+
+@compute @workgroup_size(256)
+fn main(@builtin(global_invocation_id) gid : vec3u) {
+  let p = gid.x;
+  if (p >= u.n) { return; }
+  var s = pcg(p ^ pcg(u.seed));
+  if (u.pat == 0u) { if (rnd(&s) >= u.rate) { return; } }
+  else {
+    let v = PH[p];
+    let skip = select(v < u.t0 || v >= u.t1, v < u.t0 && v >= u.t1 - 1.0, u.t1 > 1.0);
+    if (skip) { return; }
+  }
+  let xy = vec2u(p % u.w, p / u.w);
+  let tot = S[p];
+  if (!(tot > 0.0)) { textureStore(outTex, xy, vec4f(0.0, 0.0, 0.0, 1.0)); return; }
+  var r = rnd(&s) * tot;
+  var k = u.a;
+  let o = p * u.nb;
+  var lam : f32;
+  if (u.cont == 1u) {
+    var wa = 0.0; var wb = 0.0;
+    loop { wa = wt(o, k); wb = wt(o, k + 1u); r -= wa + wb; if (r < 0.0 || k + 1u >= u.z) { break; } k++; }
+    let t2 = wa + wb;
+    var uu = select(0.5, (r + t2) / t2, t2 > 0.0); uu = clamp(uu, 0.0, 1.0);
+    var t = uu;
+    if (abs(wb - wa) > 1e-6) { t = (sqrt(wa * wa + uu * (wb * wb - wa * wa)) - wa) / (wb - wa); }
+    lam = band[k].x + t * (band[k + 1u].x - band[k].x);
+  } else {
+    loop { if (k >= u.z) { break; } r -= wt(o, k); if (r < 0.0) { break; } k++; }
+    lam = band[k].x;
+  }
+  let i = u32(clamp(round((lam - u.L0) * 4.0), 0.0, f32(u.LN - 1u)));
+  var col : vec3f;
+  if (u.NW > 1u) {
+    let st = ST[p]; let pos = st & 255u; let cnt = min(((st >> 8u) & 255u) + 1u, u.NW);
+    let wi = p * u.H + (pos >> 1u); let sh = (pos & 1u) * 16u;
+    RING[wi] = (RING[wi] & ~(0xFFFFu << sh)) | (i << sh);
+    ST[p] = ((pos + 1u) % u.NW) | (cnt << 8u);
+    var acc = vec3f(0.0);
+    for (var j = 0u; j < cnt; j++) {
+      let word = RING[p * u.H + (j >> 1u)];
+      acc += ct((word >> ((j & 1u) * 16u)) & 0xFFFFu);
+    }
+    col = acc / f32(cnt) * A[p];
+  } else {
+    col = ct(i) * A[p];
+  }
+  col = clamp(col, vec3f(0.0), vec3f(1.0));
+  if (u.phys == 1u) { col = srgb(col); }
+  textureStore(outTex, xy, vec4f(col, 1.0));
+}`;
+const BLIT = /* wgsl */`
+@group(0) @binding(0) var tex : texture_2d<f32>;
+@vertex fn vs(@builtin(vertex_index) i : u32) -> @builtin(position) vec4f {
+  let p = array(vec2f(-1.0, -1.0), vec2f(3.0, -1.0), vec2f(-1.0, 3.0)); return vec4f(p[i], 0.0, 1.0); }
+@fragment fn fs(@builtin(position) q : vec4f) -> @location(0) vec4f { return textureLoad(tex, vec2i(q.xy), 0); }`;
+
+async function gpuInit() {
+  try {
+    if (!navigator.gpu) return false;
+    const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!ad || ad.limits.maxStorageBuffersPerShaderStage < 7) return false;
+    const dev = await ad.requestDevice({ requiredLimits: {
+      maxStorageBufferBindingSize: ad.limits.maxStorageBufferBindingSize, maxBufferSize: ad.limits.maxBufferSize } });
+    dev.lost.then(info => { console.warn('GPU device lost:', info.reason, info.message); GPU.on = false; GPU.dev = null; showEngine(); });
+    dev.onuncapturederror = ev => console.warn('GPU error:', ev.error.message);
+    const cvg = $('cvg'), cx = cvg.getContext('webgpu'), fmt = navigator.gpu.getPreferredCanvasFormat();
+    cx.configure({ device: dev, format: fmt, alphaMode: 'opaque' });
+    const cm = dev.createShaderModule({ code: WGSL }), bm = dev.createShaderModule({ code: BLIT });
+    const info = await cm.getCompilationInfo();
+    if (info.messages.some(m => m.type === 'error')) { console.warn(info.messages.map(m => m.message).join('\n')); return false; }
+    Object.assign(GPU, { dev, cx, fmt, limits: ad.limits,
+      comp: dev.createComputePipeline({ layout: 'auto', compute: { module: cm, entryPoint: 'main' } }),
+      blit: dev.createRenderPipeline({ layout: 'auto', vertex: { module: bm, entryPoint: 'vs' },
+        fragment: { module: bm, entryPoint: 'fs', targets: [{ format: fmt }] }, primitive: { topology: 'triangle-list' } }),
+      uni: dev.createBuffer({ size: 64, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+      bandBuf: dev.createBuffer({ size: 256 * 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }) });
+    return true;
+  } catch (e) { console.warn('WebGPU unavailable:', e); return false; }
+}
+
+const SB = () => GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
+function gbuf(name, bytes) {                      // (re)allocate a storage buffer when its size changes
+  const size = Math.max(16, Math.ceil(bytes / 4) * 4);
+  if (!GPU[name] || GPU[name].size !== size) { GPU[name]?.destroy(); GPU[name] = GPU.dev.createBuffer({ size, usage: SB() }); GPU.bind = null; }
+  return GPU[name];
+}
+function put(name, arr) {                         // upload a typed array, padded to 4 bytes
+  const b = gbuf(name, arr.byteLength);
+  if (arr.byteLength % 4 === 0) GPU.dev.queue.writeBuffer(b, 0, arr.buffer, arr.byteOffset, arr.byteLength);
+  else { const pad = new Uint8Array(Math.ceil(arr.byteLength / 4) * 4); pad.set(new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength)); GPU.dev.queue.writeBuffer(b, 0, pad); }
+}
+
+function gpuSync() {
+  const d = GPU.dirty, all = d.has('all'), n = D.w * D.h, phys = isPhys();
+  if (all) {
+    $('cvg').width = D.w; $('cvg').height = D.h;
+    GPU.tex?.destroy();
+    GPU.tex = GPU.dev.createTexture({ size: [D.w, D.h], format: 'rgba8unorm',
+      usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST });
+    GPU.bind = null; GPU.blitBind = null;
+  }
+  if (all || d.has('W')) put('W', phys ? D.shape : wts);
+  if (all || d.has('S')) put('S', phys ? physS : Float32Array.from(sums));
+  if (all || d.has('A')) put('A', phys ? physA : bf);
+  if (all || d.has('CT')) put('CT', phys ? physCH : Float32Array.from(lut, v => v / 255));
+  if (all || d.has('PH')) { const pat = $('pattern').value; put('PH', pat === 'random' ? new Float32Array(4) : phase(pat)); }
+  if (all || d.has('band')) {
+    const b = new Float32Array(256 * 4);
+    for (let k = 0; k < Math.min(D.nb, 256); k++) { b[k * 4] = D.wl[k]; b[k * 4 + 1] = phys && physG ? physG[k] : 1; }
+    GPU.dev.queue.writeBuffer(GPU.bandBuf, 0, b);
+  }
+  if (all || d.has('hist')) {
+    const N = hist.N, H = Math.ceil(Math.max(N, 1) / 2);
+    gbuf('RING', N > 1 ? n * H * 4 : 16); gbuf('ST', n * 4);
+    const enc = GPU.dev.createCommandEncoder(); enc.clearBuffer(GPU.ST); GPU.dev.queue.submit([enc.finish()]);
+  }
+  if (all) gpuClearTex();
+  d.clear();
+  if (!GPU.bind) {
+    const e = (i, buffer) => ({ binding: i, resource: { buffer } });
+    GPU.bind = GPU.dev.createBindGroup({ layout: GPU.comp.getBindGroupLayout(0), entries: [
+      e(0, GPU.uni), e(1, GPU.bandBuf), e(2, GPU.W), e(3, GPU.S), e(4, GPU.A), e(5, GPU.CT), e(6, GPU.PH), e(7, GPU.RING), e(8, GPU.ST),
+      { binding: 9, resource: GPU.tex.createView() }] });
+  }
+  if (!GPU.blitBind) GPU.blitBind = GPU.dev.createBindGroup({ layout: GPU.blit.getBindGroupLayout(0), entries: [{ binding: 0, resource: GPU.tex.createView() }] });
+}
+function gpuClearTex() {
+  const z = new Uint8Array(D.w * D.h * 4); for (let i = 3; i < z.length; i += 4) z[i] = 255;
+  GPU.dev.queue.writeTexture({ texture: GPU.tex }, z, { bytesPerRow: D.w * 4 }, [D.w, D.h]);
+}
+
+function gpuFrame(rate) {
+  if (GPU.busy > 1 && rate < 1) return 0;          // back-pressure: never queue more than two frames on the GPU
+  if (GPU.dirty.size) gpuSync();
+  const pat = $('pattern').value, all = rate >= 1, sweep = !(all || pat === 'random'), n = D.w * D.h;
+  const ub = new ArrayBuffer(64), U = new Uint32Array(ub), F = new Float32Array(ub);
+  U[0] = n; U[1] = D.nb; U[2] = D.w; U[3] = lo; U[4] = hi - 1; U[5] = sumsCont ? 1 : 0; U[6] = isPhys() ? 1 : 0; U[7] = lutN;
+  U[8] = hist.N; U[9] = Math.ceil(Math.max(hist.N, 1) / 2); U[10] = sweep ? 1 : 0; U[11] = (++GPU.frame * 2654435761) >>> 0;
+  F[12] = all ? 2 : Math.min(1, rate); F[13] = tPhase; F[14] = tPhase + rate; F[15] = lutL0;
+  GPU.dev.queue.writeBuffer(GPU.uni, 0, ub);
+  const enc = GPU.dev.createCommandEncoder();
+  const cp = enc.beginComputePass(); cp.setPipeline(GPU.comp); cp.setBindGroup(0, GPU.bind);
+  cp.dispatchWorkgroups(Math.ceil(n / 256)); cp.end();
+  const rp = enc.beginRenderPass({ colorAttachments: [{ view: GPU.cx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+  rp.setPipeline(GPU.blit); rp.setBindGroup(0, GPU.blitBind); rp.draw(3); rp.end();
+  const t0 = performance.now();
+  GPU.dev.queue.submit([enc.finish()]); GPU.busy = (GPU.busy || 0) + 1;
+  GPU.dev.queue.onSubmittedWorkDone().then(() => { GPU.busy--; GPU.done = (GPU.done || 0) + 1; GPU.ms = 0.8 * GPU.ms + 0.2 * (performance.now() - t0); });
+  if (sweep) tPhase = (tPhase + rate) % 1;
+  return all ? n : Math.round(n * Math.min(1, rate));
+}
+
+// run the display pipeline into an off-screen texture and read it back (for checks)
+async function gpuBlitCheck() {
+  const t = GPU.dev.createTexture({ size: [D.w, D.h], format: GPU.fmt, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+  const enc = GPU.dev.createCommandEncoder();
+  const rp = enc.beginRenderPass({ colorAttachments: [{ view: t.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+  rp.setPipeline(GPU.blit); rp.setBindGroup(0, GPU.blitBind); rp.draw(3); rp.end();
+  const bpr = Math.ceil(D.w * 4 / 256) * 256, buf = GPU.dev.createBuffer({ size: bpr * D.h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  enc.copyTextureToBuffer({ texture: t }, { buffer: buf, bytesPerRow: bpr }, [D.w, D.h]);
+  GPU.dev.queue.submit([enc.finish()]); await buf.mapAsync(GPUMapMode.READ);
+  const src = new Uint8Array(buf.getMappedRange()), bgra = GPU.fmt.startsWith('bgra'), out = new Uint8ClampedArray(D.w * D.h * 4);
+  for (let y = 0; y < D.h; y++) for (let x = 0; x < D.w; x++) {
+    const i = y * bpr + x * 4, o = (y * D.w + x) * 4;
+    out[o] = src[i + (bgra ? 2 : 0)]; out[o + 1] = src[i + 1]; out[o + 2] = src[i + (bgra ? 0 : 2)]; out[o + 3] = 255;
+  }
+  buf.unmap(); buf.destroy(); t.destroy(); return out;
+}
+
+// read the GPU image back (for checks)
+async function gpuSnapshot() {
+  const bpr = Math.ceil(D.w * 4 / 256) * 256, buf = GPU.dev.createBuffer({ size: bpr * D.h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const enc = GPU.dev.createCommandEncoder(); enc.copyTextureToBuffer({ texture: GPU.tex }, { buffer: buf, bytesPerRow: bpr }, [D.w, D.h]);
+  GPU.dev.queue.submit([enc.finish()]); await buf.mapAsync(GPUMapMode.READ);
+  const src = new Uint8Array(buf.getMappedRange()), out = new Uint8ClampedArray(D.w * D.h * 4);
+  for (let y = 0; y < D.h; y++) out.set(src.subarray(y * bpr, y * bpr + D.w * 4), y * D.w * 4);
+  buf.unmap(); buf.destroy(); return out;
+}
+
+function showEngine() {
+  $('cv').style.display = GPU.on ? 'none' : ''; $('cvg').style.display = GPU.on ? '' : 'none';
+  $('engine').textContent = GPU.on ? 'GPU (WebGPU)' : 'CPU';
+  $('eng').value = GPU.on ? 'gpu' : 'cpu'; $('eng').disabled = !GPU.dev;
+}
+
+// hook the CPU-side builders so the GPU knows what to re-upload
+{
+  const wrap = (fn, ...keys) => function (...a) { const r = fn.apply(this, a); for (const k of keys) GPU.dirty.add(k); return r; };
+  buildWeights = wrap(buildWeights, 'W', 'S', 'A', 'band');
+  buildLUT = wrap(buildLUT, 'CT', 'hist', 'band', 'W', 'S', 'A');
+  buildBF = wrap(buildBF, 'A');
+  resetHist = wrap(resetHist, 'hist');
+  const _use = useData; useData = function (d) { GPU.dirty.add('all'); return _use(d); };
+  const _draw = drawFrame; drawFrame = rate => GPU.on && D && D.nb <= 256 ? gpuFrame(rate) : _draw(rate);
+  $('pattern').addEventListener('change', () => GPU.dirty.add('PH'));
+  $('clear').addEventListener('click', () => { if (GPU.on && D) { GPU.dirty.add('hist'); gpuSync(); gpuClearTex(); drawFrame(0.000001); } });
+  $('eng').addEventListener('change', () => { GPU.on = $('eng').value === 'gpu' && !!GPU.dev; GPU.dirty.add('all'); showEngine(); if (D) drawN(); });
+}
+
+// measure the display's refresh rate from frame timing, and let the slider go up to it
+function measureDisplay() {
+  const ts = [];
+  const tick = t => {
+    ts.push(t);
+    if (ts.length < 90) return requestAnimationFrame(tick);
+    const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b), med = d[d.length >> 1];
+    const hz = Math.round(1000 / med), el = $('hz'), cap = Math.max(60, Math.min(240, hz));
+    el.max = cap;
+    $('disp').textContent = `This display refreshes at about ${hz} Hz, so rates up to ${cap} Hz can be shown. Above that, frames would be skipped.`;
+  };
+  requestAnimationFrame(tick);
+}
+// load a gallery scene named in the address (?s=collection/scene), or start with the synthetic demo
+async function loadScene(key) {
+  const info = $('info');
+  try {
+    const man = await (await fetch('library/manifest.json', { cache: 'no-cache' })).json();
+    let scene = null, coll = null;
+    for (const c of man.collections) for (const sc of c.scenes) if (`${c.id}/${sc.id}` === key) { scene = sc; coll = c; }
+    if (!scene) throw new Error(`no scene called ${key} in the gallery`);
+    document.title = `${scene.title} · Rainbow body`;
+    const r = await fetch('library/' + scene.file);
+    if (!r.ok) throw new Error(`download failed (${r.status})`);
+    const total = +r.headers.get('content-length') || scene.bytes || 0, rd = r.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      parts.push(value); got += value.length;
+      if (total) progress(Math.min(0.99, got / total));
+      info.textContent = `Downloading ${scene.title}: ${(got / 1e6).toFixed(0)}${total ? ' of ' + (total / 1e6).toFixed(0) : ''} MB`;
+    }
+    pendingLink = coll.source;
+    await loadFile(new File(parts, scene.file.split('/').pop()));
+  } catch (e) {
+    progress(1);
+    demo();                                           // show something, then say what failed
+    const s = document.createElement('div'); s.className = 'err'; s.textContent = `Could not load the scene: ${e.message}`; info.prepend(s);
+  }
+}
+let pendingLink = null;
+outputs();
+measureDisplay();
+const want = new URLSearchParams(location.search).get('s');
+if (want && /^[\w-]+\/[\w.-]+$/.test(want)) loadScene(want); else demo();
+gpuInit().then(ok => { GPU.on = ok; if (ok) GPU.dirty.add('all'); showEngine(); if (D && ok) drawN(); });
+window.__hsb = { loadFile, stats: () => $('stats').textContent, get D() { return D; }, GPU, gpuSnapshot, gpuBlitCheck };
+}
+</script>
+</body>
+</html>

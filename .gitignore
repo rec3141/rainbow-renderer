@@ -1,0 +1,7 @@
+.venv/
+.cache/
+library/
+__pycache__/
+*.hsb
+*.hsb.gz
+.DS_Store
