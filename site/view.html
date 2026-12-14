@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rainbow body · Northing Lab</title>
+<title>Rainbow renderer · Northing Lab</title>
 <meta name="description" content="Each pixel of a hyperspectral image draws a wavelength from its own spectrum and shows that colour until it is drawn again.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -56,8 +56,8 @@ main.pix canvas{image-rendering:pixelated}
 </head>
 <body>
 <aside>
-  <p class="back"><a href="./">← Gallery</a></p>
-  <h1>Rainbow body renderer</h1>
+  <p class="back"><a href="https://northinglab.com/rainbow/">← Gallery</a></p>
+  <h1>Rainbow renderer</h1>
   <p class="sub">Each pixel draws a wavelength from its own spectrum and holds that colour until it is drawn again.</p>
   <div class="spec"></div>
 
@@ -65,28 +65,16 @@ main.pix canvas{image-rendering:pixelated}
     <h2>Image</h2>
     <div class="drop" id="drop" tabindex="0">Drop a .hsb, .hsb.gz or .json cube here, or click to choose</div>
     <input type="file" id="file" accept=".hsb,.gz,.json" hidden>
-    <div class="btns"><button id="demo">Synthetic demo</button></div>
+    <div class="btns"><button id="demo-bb">Buddhabrot</button><button id="demo-mb">Mandelbrot</button></div>
     <div class="bar" id="bar"><i id="barfill"></i></div>
     <div class="info" id="info"></div>
   </section>
 
   <section>
     <h2>Timing</h2>
-    <label><span class="row">Refresh rate <output id="o-hz"></output></span><input type="range" id="hz" min="1" max="60" step="1" value="30"></label>
+    <label><span class="row">Refresh rate <output id="o-hz"></output></span><input type="range" id="hz" min="1" max="60" step="1" value="60"></label>
     <p class="note" id="disp">Measuring the display's refresh rate…</p>
-    <label><span class="row">Pixels redrawn per frame <output id="o-rate"></output></span><input type="range" id="rate" min="0" max="1000" step="1" value="500"></label>
-    <label><span class="row">Average over last draws <output id="o-integ"></output></span><input type="range" id="integ" min="1" max="32" step="1" value="1"></label>
-    <label>Redraw pattern
-      <select id="pattern">
-        <option value="random">Random (independent draws)</option>
-        <option value="shuffle">Shuffled sweep (each pixel once per cycle)</option>
-        <option value="raster">Raster scan</option>
-        <option value="radial">Radial, from the centre out</option>
-        <option value="wave">Wave front</option>
-      </select></label>
-    <div class="btns"><button class="go" id="run">Pause</button><button id="fill">Redraw all</button><button id="clear">Clear</button></div>
-    <label>Engine <span class="note" id="engine">CPU</span>
-      <select id="eng"><option value="gpu">GPU (WebGPU)</option><option value="cpu">CPU</option></select></label>
+    <label><span class="row">Average over last draws <output id="o-integ"></output></span><input type="range" id="integ" min="1" max="32" step="1" value="6"></label>
     <div class="stats" id="stats"></div>
   </section>
 
@@ -94,41 +82,31 @@ main.pix canvas{image-rendering:pixelated}
     <h2>Spectrum</h2>
     <label><span class="row">Shortest wavelength <output id="o-wmin"></output></span><input type="range" id="wmin" min="400" max="700" step="10" value="400"></label>
     <label><span class="row">Longest wavelength <output id="o-wmax"></output></span><input type="range" id="wmax" min="400" max="700" step="10" value="700"></label>
-    <label><span class="row">Spectral contrast <output id="o-contrast"></output></span><input type="range" id="contrast" min="0.5" max="6" step="0.1" value="1"></label>
-    <label>Wavelength sampling
-      <select id="samp">
-        <option value="cont">Continuous (interpolated between bands)</option>
-        <option value="band">Band centres only</option>
-      </select></label>
-    <label>Wavelength to colour
-      <select id="map">
-        <option value="physical">Physical: averages to the normal colour</option>
-        <option value="rainbow">Even rainbow across the chosen range</option>
-        <option value="spectral">Spectral colour (CIE, physical; dark outside 380–780 nm)</option>
-      </select></label>
   </section>
 
-  <section>
-    <h2>Light</h2>
-    <label><span class="row">Brightness from the image <output id="o-mix"></output></span><input type="range" id="mix" min="0" max="1" step="0.01" value="1"></label>
-    <label><span class="row">Exposure <output id="o-expo"></output></span><input type="range" id="expo" min="-3" max="4" step="0.1" value="0.5"></label>
-    <label><span class="row">Gamma <output id="o-gamma"></output></span><input type="range" id="gamma" min="1" max="3" step="0.05" value="2.2"></label>
-  </section>
+  <!-- fixed settings: every pixel redrawn each frame, independent random draws, continuous wavelengths,
+       physical colour (converges to the normal image), GPU when available -->
+  <div hidden>
+    <input id="rate" value="1000"><input id="pattern" value="random"><input id="samp" value="cont"><input id="map" value="physical">
+    <input id="contrast" value="1"><input id="mix" value="1"><input id="expo" value="0.5"><input id="gamma" value="2.2">
+    <input id="eng" value="gpu"><span id="engine"></span>
+    <button id="run"></button><button id="fill"></button><button id="clear"></button>
+  </div>
 
   <section>
     <h2>View</h2>
     <label>Layout
-      <select id="layout"><option value="auto">Both, arranged to fit</option><option value="side">Both, side by side</option><option value="stack">Both, one above the other</option><option value="solo">Rainbow body only</option></select></label>
+      <select id="layout"><option value="auto">Both, arranged to fit</option><option value="side">Both, side by side</option><option value="stack">Both, one above the other</option><option value="solo">Rainbow only</option></select></label>
     <label>Size
       <select id="view"><option value="fit">Fit to window</option><option value="actual">Actual pixels (scroll)</option></select></label>
     <label class="row" style="justify-content:flex-start;gap:10px"><input type="checkbox" id="pix"> Hard pixel edges when enlarged</label>
     <div class="btns"><button id="fs">Full screen</button></div>
-    <p class="note">Averaging over more draws blends each pixel's recent colours, so the flicker softens toward the pixel's mean colour; at 1 every draw shows as it is. Keys: space pauses, F goes full screen, R redraws all.</p>
+    <p class="note">Every pixel draws a new wavelength each frame. Averaging over more draws blends its recent colours, so the flicker settles toward the normal colour; at 1 every draw shows as it is. Press F for full screen.</p>
   </section>
 </aside>
 
 <main id="stage">
-  <div class="pane"><canvas id="cv" width="640" height="480"></canvas><canvas id="cvg" width="640" height="480" style="display:none"></canvas><span class="tag">Rainbow body</span></div>
+  <div class="pane"><canvas id="cv" width="640" height="480"></canvas><canvas id="cvg" width="640" height="480" style="display:none"></canvas><span class="tag">Rainbow</span></div>
   <div class="pane" id="pn"><canvas id="cn" width="640" height="480"></canvas><span class="tag">Normal colour</span></div>
   <div class="hint" id="hint"></div>
 </main>
@@ -389,11 +367,12 @@ function loop(t) {
   const iv = 1000 / val('hz');
   if (t - last >= iv - 2) { last = t; step(); }
   if (t - tStat > 1000) {
-    $('stats').textContent = `${(nFrames * 1000 / (t - tStat)).toFixed(1)} frames/s measured · ${GPU.on ? GPU.ms.toFixed(1) + ' ms GPU' : (nFrames ? (work / nFrames).toFixed(1) : 0) + ' ms'} per frame · ${nFrames ? Math.round(drawn / nFrames).toLocaleString() : 0} pixels per frame`;
+    $('stats').textContent = `${GPU.on ? 'GPU' : 'CPU'} · ${(nFrames * 1000 / (t - tStat)).toFixed(1)} frames/s measured · ${GPU.on ? GPU.ms.toFixed(1) + ' ms GPU' : (nFrames ? (work / nFrames).toFixed(1) : 0) + ' ms'} per frame · ${nFrames ? Math.round(drawn / nFrames).toLocaleString() : 0} pixels per frame`;
     nFrames = 0; work = 0; drawn = 0; tStat = t;
   }
 }
-function start() { if (running || !D) return; running = true; $('run').textContent = 'Pause'; last = 0; tStat = performance.now(); raf = requestAnimationFrame(loop); }
+let measured = false, wantStart = false;
+function start() { if (!measured) { wantStart = true; return; } if (running || !D) return; running = true; $('run').textContent = 'Pause'; last = 0; tStat = performance.now(); raf = requestAnimationFrame(loop); }
 function stop() { running = false; cancelAnimationFrame(raf); $('run').textContent = 'Run'; }
 
 // ---------- normal colour image ----------
@@ -548,23 +527,122 @@ async function loadFile(file) {
   }
 }
 
-// synthetic demo: glowing figure on a dim ground, 31 bands
-function demo() {
-  const w = 720, h = 540, wl = Array.from({ length: 31 }, (_, i) => 400 + 10 * i), nb = 31, n = w * h;
-  const shape = new Uint8Array(n * nb), bright = new Uint16Array(n), spec = new Float32Array(nb);
-  const blobs = [[0.5, 0.36, 0.11, 560], [0.5, 0.62, 0.17, 470], [0.36, 0.6, 0.07, 620], [0.64, 0.6, 0.07, 520], [0.5, 0.18, 0.05, 680]];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const p = y * w + x; let m = 0, t = 0;
-    for (let k = 0; k < nb; k++) spec[k] = 0.06;
-    for (const [bx, by, br, pk] of blobs) {
-      const d2 = ((x / w - bx) ** 2) * 1.8 + (y / h - by) ** 2, a = Math.exp(-d2 / (br * br));
-      for (let k = 0; k < nb; k++) spec[k] += a * (Math.exp(-(((wl[k] - pk) / 35) ** 2)) + 0.35 * Math.exp(-(((wl[k] - pk + 120) / 60) ** 2)));
-    }
-    for (let k = 0; k < nb; k++) { if (spec[k] > m) m = spec[k]; t += spec[k]; }
-    for (let k = 0; k < nb; k++) shape[p * nb + k] = Math.round(255 * spec[k] / m);
-    bright[p] = Math.min(65535, Math.round(t / 14 * 65535));
+// fractal demos, computed from z -> z^2 + c in a worker so the page stays responsive
+const FRACTAL_SRC = `// Fractal demos, computed from the maths in a worker. Both return a hyperspectral cube (31 bands, 400–700 nm)
+// in the renderer's form: per-pixel spectral shape (peak = 255) and brightness (sum, 99.5th percentile = 65535).
+const NB = 31, WL = Array.from({ length: NB }, (_, i) => 400 + 10 * i);
+
+function pack(spec, w, h) {                         // spec: Float32Array(w*h*NB)
+  const n = w * h, shape = new Uint8Array(n * NB), tot = new Float32Array(n), bright = new Uint16Array(n);
+  for (let p = 0; p < n; p++) {
+    let m = 0, t = 0;
+    for (let k = 0; k < NB; k++) { const v = spec[p * NB + k]; if (v > m) m = v; t += v; }
+    tot[p] = t;
+    if (m > 0) for (let k = 0; k < NB; k++) shape[p * NB + k] = Math.round(255 * spec[p * NB + k] / m);
   }
-  useData({ w, h, nb, wl: Float64Array.from(wl), shape, bright, name: 'Synthetic demo', source: 'Generated in the page' });
+  let c = 0; const nz = new Float32Array(n);
+  for (let p = 0; p < n; p++) if (tot[p] > 0) nz[c++] = tot[p];
+  const srt = nz.subarray(0, c).sort(), top = c ? srt[Math.floor(c * 0.995)] : 1;
+  for (let p = 0; p < n; p++) bright[p] = Math.min(65535, Math.round(tot[p] / top * 65535));
+  return { shape, bright };
+}
+
+// Buddhabrot: every orbit of z -> z^2 + c that escapes adds each point it visits to the image.
+// The band is set by the orbit's escape time on a log scale: quick escapes violet, slow escapes red.
+function buddhabrot(samples) {
+  const H = 760, W = Math.round(H * 2.4 / 2.75);    // real axis vertical, period-2 bulb (the head) at the top
+  const reMin = -2.0, reMax = 0.75, imMin = -1.2, imMax = 1.2, nMax = 1500, nMin = 3;
+  const npx = W * H, hist = new Uint32Array(NB * npx), ox = new Float64Array(nMax), oy = new Float64Array(nMax);  // one plane per band: an orbit writes to one plane, which stays in cache
+  const lmin = Math.log(nMin), lr = Math.log(nMax) - lmin, sy = H / (reMax - reMin), sx = W / (imMax - imMin);
+  for (let s = 0; s < samples; s++) {
+    if (s % 200000 === 0) postMessage({ progress: s / samples });
+    const cr = -2.0 + Math.random() * 2.6, ci = Math.random() * 1.3;   // upper half; mirrored below
+    const q = (cr - 0.25) * (cr - 0.25) + ci * ci;
+    if (q * (q + cr - 0.25) < 0.25 * ci * ci || (cr + 1) * (cr + 1) + ci * ci < 0.0625) continue;  // never escape
+    let zr = 0, zi = 0, n = 0, pr = 0, pi = 0, lap = 0, span = 8;
+    for (; n < nMax; n++) {
+      const t = zr * zr - zi * zi + cr; zi = 2 * zr * zi + ci; zr = t;
+      ox[n] = zr; oy[n] = zi;
+      if (zr * zr + zi * zi > 4) break;
+      if (Math.abs(zr - pr) < 1e-13 && Math.abs(zi - pi) < 1e-13) { n = nMax; break; }   // periodic: inside
+      if (++lap === span) { lap = 0; span *= 2; pr = zr; pi = zi; }
+    }
+    if (n >= nMax || n < nMin) continue;
+    const base = Math.min(NB - 1, Math.floor((Math.log(n) - lmin) / lr * NB)) * npx;
+    for (let k = 0; k < n; k++) {
+      const y = ((ox[k] - reMin) * sy) | 0;
+      if (y < 0 || y >= H) continue;
+      const xa = ((oy[k] - imMin) * sx) | 0, xb = ((-oy[k] - imMin) * sx) | 0, row = base + y * W;
+      if (xa >= 0 && xa < W) hist[row + xa]++;
+      if (xb >= 0 && xb < W) hist[row + xb]++;
+    }
+  }
+  // long orbits are rarer: scale each band to its own 99.5th percentile so every escape time shows
+  const spec = new Float32Array(npx * NB);
+  for (let k = 0; k < NB; k++) {
+    const plane = hist.subarray(k * npx, (k + 1) * npx);
+    let c = 0; const v = new Float32Array(npx);
+    for (let p = 0; p < npx; p++) if (plane[p] > 0) v[c++] = plane[p];
+    const vs = v.subarray(0, c).sort(), top = c ? vs[Math.floor(c * 0.995)] : 1;
+    for (let p = 0; p < npx; p++) spec[p * NB + k] = Math.min(plane[p] / top, 1.5);
+  }
+  return { w: W, h: H, ...pack(spec, W, H), name: 'Buddhabrot',
+           source: \`Computed in the page from z → z² + c: \${(samples / 1e6).toFixed(0)} million sampled c values; each escaping orbit adds its path, in a band set by escape time (violet = fast, red = slow).\` };
+}
+
+// Mandelbrot: 2×2 samples per pixel; each escaping sample adds a narrow spectral peak whose wavelength
+// follows its smoothed escape time, sweeping violet → red → violet as the iteration count grows.
+function mandelbrot() {
+  const W = 1200, H = 900, cx = -0.62, cy = 0, scale = 3.1 / W, maxIt = 1000, SS = 2;
+  const spec = new Float32Array(W * H * NB), ln2 = Math.log(2);
+  const peak = new Float32Array(301 * NB);                     // spectral peak shapes at 1 nm steps, 400–700 nm
+  for (let l = 0; l <= 300; l++) for (let k = 0; k < NB; k++) { const d = (WL[k] - 400 - l) / 14; peak[l * NB + k] = Math.exp(-0.5 * d * d); }
+  for (let y = 0; y < H; y++) {
+    if (y % 60 === 0) postMessage({ progress: y / H });
+    for (let x = 0; x < W; x++) {
+      const o = (y * W + x) * NB;
+      for (let sj = 0; sj < SS; sj++) for (let si = 0; si < SS; si++) {
+        const cr = cx + (x + (si + Math.random()) / SS - W / 2) * scale, ci = cy + (y + (sj + Math.random()) / SS - H / 2) * scale;
+        const q = (cr - 0.25) * (cr - 0.25) + ci * ci;
+        if (q * (q + cr - 0.25) < 0.25 * ci * ci || (cr + 1) * (cr + 1) + ci * ci < 0.0625) continue;
+        let zr = 0, zi = 0, n = 0, r2 = 0, pr = 0, pi = 0, lap = 0, span = 8;
+        for (; n < maxIt; n++) {
+          const t = zr * zr - zi * zi + cr; zi = 2 * zr * zi + ci; zr = t; r2 = zr * zr + zi * zi;
+          if (r2 > 256) break;
+          if (Math.abs(zr - pr) < 1e-13 && Math.abs(zi - pi) < 1e-13) { n = maxIt; break; }   // periodic: inside
+          if (++lap === span) { lap = 0; span *= 2; pr = zr; pi = zi; }
+        }
+        if (n >= maxIt) continue;                                  // inside the set: black
+        const mu = n + 1 - Math.log(Math.log(r2) / 2 / ln2) / ln2;  // smooth escape time
+        const ph = (Math.log(Math.max(mu, 1)) * 0.9) % 1, tri = ph < 0.5 ? 2 * ph : 2 - 2 * ph;
+        const L = Math.round(300 * tri) * NB;
+        for (let k = 0; k < NB; k++) spec[o + k] += peak[L + k];
+      }
+    }
+  }
+  return { w: W, h: H, ...pack(spec, W, H), name: 'Mandelbrot set',
+           source: 'Computed in the page from z → z² + c: 2 × 2 samples per pixel; each escaping sample adds a narrow spectral peak at a wavelength set by its smoothed escape time.' };
+}
+
+onmessage = e => {
+  const r = e.data.kind === 'mandelbrot' ? mandelbrot() : buddhabrot(e.data.samples || 12e6);
+  postMessage({ done: true, ...r, wl: WL }, [r.shape.buffer, r.bright.buffer]);
+};
+`;
+let fractalWorker = null;
+function demo(kind = 'buddhabrot') {
+  const info = $('info');
+  fractalWorker?.terminate();
+  fractalWorker = new Worker(URL.createObjectURL(new Blob([FRACTAL_SRC], { type: 'text/javascript' })));
+  info.textContent = `Computing the ${kind === 'mandelbrot' ? 'Mandelbrot set' : 'Buddhabrot'}…`;
+  progress(0.01);
+  fractalWorker.onmessage = e => {
+    const m = e.data;
+    if (m.progress !== undefined) { progress(Math.max(0.01, m.progress)); return; }
+    progress(1); fractalWorker.terminate(); fractalWorker = null;
+    useData({ w: m.w, h: m.h, nb: m.wl.length, wl: Float64Array.from(m.wl), shape: m.shape, bright: m.bright, name: m.name, source: m.source });
+  };
+  fractalWorker.postMessage({ kind });
 }
 
 // ---------- controls ----------
@@ -574,7 +652,7 @@ const fmt = {
   integ: v => +v === 1 ? 'off (1)' : `${v} draws`,
   mix: v => `${Math.round(v * 100)} %`, expo: v => `${(+v >= 0 ? '+' : '')}${(+v).toFixed(1)} stops`, gamma: v => (+v).toFixed(2)
 };
-function outputs() { for (const k in fmt) $('o-' + k).textContent = fmt[k]($(k).value); }
+function outputs() { for (const k in fmt) { const o = $('o-' + k); if (o) o.textContent = fmt[k]($(k).value); } }
 
 // coalesce rebuilds: every function asked for before the next frame runs once, in a fixed order
 let pend = 0; const todo = new Set();
@@ -597,7 +675,7 @@ $('mix').addEventListener('input', () => { outputs(); if (D) later(buildBF); });
 $('expo').addEventListener('input', () => { outputs(); if (D) { later(buildBF); if (isPhys()) later(buildWeights); } });
 $('map').addEventListener('change', () => { syncPhysUI(); if (D) { buildWeights(); buildLUT(); if (!running) drawN(); } });
 // physical mode sets brightness, gamma and spectral weighting itself, so those controls are idle there
-function syncPhysUI() { const on = isPhys(); for (const id of ['mix', 'gamma', 'contrast']) { $(id).disabled = on; $(id).closest('label').style.opacity = on ? 0.45 : 1; } }
+function syncPhysUI() { const on = isPhys(); for (const id of ['mix', 'gamma', 'contrast']) { const l = $(id).closest('label'); $(id).disabled = on; if (l) l.style.opacity = on ? 0.45 : 1; } }
 syncPhysUI();
 $('samp').addEventListener('change', () => { if (D) { buildWeights(); if (isPhys()) resetHist(); if (!running) drawN(); } });
 $('integ').addEventListener('input', () => { outputs(); if (D) { resetHist(); if (!running) drawN(); } });
@@ -605,7 +683,8 @@ $('pattern').addEventListener('change', () => { tPhase = 0; });
 $('run').addEventListener('click', () => running ? stop() : start());
 $('fill').addEventListener('click', () => D && drawN(D.w * D.h));
 $('clear').addEventListener('click', () => { if (!D) return; resetHist(); for (let i = 0; i < px.length; i += 4) px[i] = px[i + 1] = px[i + 2] = 0; ctx.putImageData(img, 0, 0); });
-$('demo').addEventListener('click', demo);
+$('demo-bb').addEventListener('click', () => demo('buddhabrot'));
+$('demo-mb').addEventListener('click', () => demo('mandelbrot'));
 $('layout').addEventListener('change', arrange);
 new ResizeObserver(arrange).observe(stage);
 $('view').addEventListener('change', () => stage.classList.toggle('actual', $('view').value === 'actual'));
@@ -626,9 +705,7 @@ addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; document.body
 
 addEventListener('keydown', e => {
   if (e.target.closest('select,input,button,.drop') && e.key === ' ') return;
-  if (e.key === ' ') { e.preventDefault(); running ? stop() : start(); }
-  else if (e.key === 'f' || e.key === 'F') goFull();
-  else if ((e.key === 'r' || e.key === 'R') && D) drawN(D.w * D.h);
+  if (e.key === 'f' || e.key === 'F') goFull();
 });
 
 // ======================= GPU engine (WebGPU) =======================
@@ -842,7 +919,7 @@ async function gpuSnapshot() {
 function showEngine() {
   $('cv').style.display = GPU.on ? 'none' : ''; $('cvg').style.display = GPU.on ? '' : 'none';
   $('engine').textContent = GPU.on ? 'GPU (WebGPU)' : 'CPU';
-  $('eng').value = GPU.on ? 'gpu' : 'cpu'; $('eng').disabled = !GPU.dev;
+  $('eng').value = GPU.on ? 'gpu' : 'cpu';
 }
 
 // hook the CPU-side builders so the GPU knows what to re-upload
@@ -860,15 +937,19 @@ function showEngine() {
 }
 
 // measure the display's refresh rate from frame timing, and let the slider go up to it
-function measureDisplay() {
+// runs on the idle page before rendering starts: a busy frame loop would stretch the intervals
+function measureDisplay(then) {
   const ts = [];
   const tick = t => {
     ts.push(t);
-    if (ts.length < 90) return requestAnimationFrame(tick);
-    const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b), med = d[d.length >> 1];
-    const hz = Math.round(1000 / med), el = $('hz'), cap = Math.max(60, Math.min(240, hz));
-    el.max = cap;
-    $('disp').textContent = `This display refreshes at about ${hz} Hz, so rates up to ${cap} Hz can be shown. Above that, frames would be skipped.`;
+    if (ts.length < 60) return requestAnimationFrame(tick);
+    const d = ts.slice(1).map((v, i) => v - ts[i]).sort((a, b) => a - b), med = d[Math.floor(d.length * 0.25)];
+    const hz = Math.max(1, Math.min(240, Math.round(1000 / med))), el = $('hz');
+    el.max = hz; el.value = hz; outputs();
+    $('disp').textContent = `This display refreshes at ${hz} Hz, the fastest rate it can show.`;
+    measured = true;
+    if (wantStart) start();
+    then && then();
   };
   requestAnimationFrame(tick);
 }
@@ -880,7 +961,7 @@ async function loadScene(key) {
     let scene = null, coll = null;
     for (const c of man.collections) for (const sc of c.scenes) if (`${c.id}/${sc.id}` === key) { scene = sc; coll = c; }
     if (!scene) throw new Error(`no scene called ${key} in the gallery`);
-    document.title = `${scene.title} · Rainbow body`;
+    document.title = `${scene.title} · Rainbow renderer`;
     const r = await fetch('library/' + scene.file);
     if (!r.ok) throw new Error(`download failed (${r.status})`);
     const total = +r.headers.get('content-length') || scene.bytes || 0, rd = r.body.getReader(), parts = [];
@@ -902,9 +983,9 @@ async function loadScene(key) {
 }
 let pendingLink = null;
 outputs();
-measureDisplay();
 const want = new URLSearchParams(location.search).get('s');
-if (want && /^[\w-]+\/[\w.-]+$/.test(want)) loadScene(want); else demo();
+const wantDemo = new URLSearchParams(location.search).get('demo');
+measureDisplay(() => { if (want && /^[\w-]+\/[\w.-]+$/.test(want)) loadScene(want); else if (!D) demo(wantDemo === 'mandelbrot' ? 'mandelbrot' : 'buddhabrot'); });
 gpuInit().then(ok => { GPU.on = ok; if (ok) GPU.dirty.add('all'); showEngine(); if (D && ok) drawN(); });
 window.__hsb = { loadFile, stats: () => $('stats').textContent, get D() { return D; }, GPU, gpuSnapshot, gpuBlitCheck };
 }

@@ -18,7 +18,7 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hsb
 
-UA = {"User-Agent": "rainbow-body library builder (northinglab.com)"}
+UA = {"User-Agent": "rainbow-renderer library builder (northinglab.com)"}
 
 # ---------------------------------------------------------------- collections
 COLLECTIONS = {

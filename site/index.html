@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rainbow body · Northing Lab</title>
-<meta name="description" content="A gallery of hyperspectral images rendered as rainbow bodies: every pixel flickers through wavelengths drawn from its own measured spectrum.">
+<title>Rainbow renderer · Northing Lab</title>
+<meta name="description" content="A gallery of hyperspectral images rendered as flickering rainbows: every pixel flickers through wavelengths drawn from its own measured spectrum.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -39,18 +39,28 @@ footer{max-width:1240px;margin:0 auto;padding:0 24px 48px;color:var(--dim);font-
 <body>
 <header>
   <div class="spec"></div>
-  <h1>Rainbow body</h1>
+  <h1>Rainbow renderer</h1>
   <p class="lede">Hyperspectral cameras record a full spectrum at every pixel. Here each pixel draws one wavelength at a time from its own spectrum and glows that colour until it draws again, so a scene flickers through the light it is made of. Averaged over many draws, it settles into its ordinary colours.</p>
-  <a class="btn" href="view.html">Open the renderer</a><a class="btn ghost" href="https://github.com/rec3141/rainbow-body">Code on GitHub</a>
+  <a class="btn" href="view.html">Open the renderer</a><a class="btn ghost" href="https://github.com/rec3141/rainbow-renderer">Code on GitHub</a>
 </header>
 <main id="lib"><p class="status">Loading the gallery…</p></main>
+<template id="maths">
+  <section>
+    <h2>From the maths</h2>
+    <p class="desc">Two views of z → z² + c, computed in your browser when you open them. In the Buddhabrot, every escaping orbit adds its whole path to the picture, in a colour set by how long it took to escape. In the Mandelbrot set, each pixel's spectrum comes from the escape times of four points inside it.</p>
+    <div class="grid">
+      <a class="card" href="view.html?demo=buddhabrot"><img src="demo_buddhabrot.jpg" alt="Buddhabrot"><div><b>Buddhabrot</b><span>663 × 760, 31 bands, 400–700 nm · computed in the page</span></div></a>
+      <a class="card" href="view.html?demo=mandelbrot"><img src="demo_mandelbrot.jpg" alt="Mandelbrot set"><div><b>Mandelbrot set</b><span>1200 × 900, 31 bands, 400–700 nm · computed in the page</span></div></a>
+    </div>
+  </section>
+</template>
 <footer>Pick a scene to open it in the renderer; large scenes are 40–50 MB. You can also drop your own .hsb.gz file onto the renderer, made with the converter in the repository. A <a href="https://northinglab.com">Northing Lab</a> project.</footer>
 <script>
 {
 const main = document.getElementById('lib');
 const el = (tag, props = {}, kids = []) => { const e = document.createElement(tag); Object.assign(e, props); e.append(...kids); return e; };
 fetch('library/manifest.json', { cache: 'no-cache' }).then(r => r.json()).then(man => {
-  main.replaceChildren();
+  main.replaceChildren(document.getElementById('maths').content.cloneNode(true));
   for (const c of man.collections) {
     const grid = el('div', { className: 'grid' });
     for (const s of c.scenes) {
